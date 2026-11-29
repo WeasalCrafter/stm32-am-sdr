@@ -12,8 +12,6 @@ See renders from KiCad below.
 
 <img src="img/rev1-render.png" width=500>
 
-<img src="img/rev1-layers.png" width=500>
-
 The case was 3D printed using a Bambu P1S. It features an SMA antenna connector, a TFT screen, an embedded speaker, a headphone jack, USB-C port, and a volume knob. It was designed in OnShape, see it below:
 
 <img src="img/case-top.png" width=500>
