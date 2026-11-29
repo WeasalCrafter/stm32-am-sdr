@@ -1,0 +1,317 @@
+options:
+  parameters: {author: '', catch_exceptions: 'True', category: '[GRC Hier Blocks]', cmake_opt: '', comment: '', copyright: '', description: '', gen_cmake: 'On', gen_linking: dynamic, generate_options: qt_gui, hier_block_src_path: '.:', id: stm32_sdr_rx, max_nouts: '0', output_language: python, placement: '(0,0)', qt_qss_theme: '', realtime_scheduling: '', run: 'True', run_command: '{python} -u {filename}', run_options: prompt, sizing_mode: fixed, thread_safe_setters: '', title: STM32 SDR Receiver, window_size: '(1000,1000)'}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [8, 8]
+    rotation: 0
+    state: enabled
+blocks:
+- name: agc_decay
+  id: variable_qtgui_chooser
+  parameters: {comment: '', gui_hint: '3,0,1,1', label: '"AGC"', type: real, num_opts: '4', value: '2.0', widget: radio_buttons, orient: Qt.QHBoxLayout, options: '[0, 1, 2]', labels: '[]', option0: '0', label0: 'Off', option1: '0.1', label1: Fast, option2: '0.5', label2: Medium, option3: '2.0', label3: Slow, option4: '4', label4: ''}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [920, 140]
+    rotation: 0
+    state: enabled
+- name: bw
+  id: variable_qtgui_range
+  parameters: {comment: '', gui_hint: '2,1,1,1', label: '"Filter bandwidth (Hz)"', min_len: '200', orient: QtCore.Qt.Horizontal, rangeType: float, start: '1000', step: '100', stop: '8000', value: '5000', widget: counter_slider}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [720, 140]
+    rotation: 0
+    state: enabled
+- name: center_freq
+  id: variable_qtgui_range
+  parameters: {comment: '', gui_hint: '0,0,1,1', label: '"Center frequency (Hz)"', min_len: '200', orient: QtCore.Qt.Horizontal, rangeType: float, start: 0.5e6, step: 1e3, stop: 30e6, value: 880e3, widget: counter_slider}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [320, 12]
+    rotation: 0
+    state: enabled
+- name: fine_tune
+  id: variable_qtgui_range
+  parameters: {comment: '', gui_hint: '1,0,1,1', label: '"Fine tune / BFO (Hz)"', min_len: '200', orient: QtCore.Qt.Horizontal, rangeType: float, start: '-5000', step: '10', stop: '5000', value: '0', widget: counter_slider}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [320, 140]
+    rotation: 0
+    state: enabled
+- name: hw_freq
+  id: variable
+  parameters: {comment: '', value: center_freq - if_offset}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [900, 12]
+    rotation: 0
+    state: enabled
+- name: if_offset
+  id: variable
+  parameters: {comment: '', value: 7e3}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [760, 12]
+    rotation: 0
+    state: enabled
+- name: mode
+  id: variable_qtgui_chooser
+  parameters: {comment: '', gui_hint: '2,0,1,1', label: '"Mode"', type: int, num_opts: '3', value: '0', widget: radio_buttons, orient: Qt.QHBoxLayout, options: '[0, 1, 2]', labels: '[]', option0: '0', label0: AM, option1: '1', label1: USB, option2: '2', label2: LSB, option3: '3', label3: '', option4: '4', label4: ''}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [520, 140]
+    rotation: 0
+    state: enabled
+- name: rf_gain
+  id: variable_qtgui_range
+  parameters: {comment: '', gui_hint: '3,1,1,1', label: '"Manual gain, AGC off (dB)"', min_len: '200', orient: QtCore.Qt.Horizontal, rangeType: float, start: '-20', step: '1', stop: '60', value: '0', widget: counter_slider}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1120, 140]
+    rotation: 0
+    state: enabled
+- name: samp_rate
+  id: variable
+  parameters: {comment: '', value: 100e3}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [200, 12]
+    rotation: 0
+    state: enabled
+- name: tuned_label
+  id: variable_qtgui_label
+  parameters: {comment: '', formatter: None, gui_hint: '0,1,1,1', label: '"Tuned frequency (Hz)"', type: real, value: center_freq + fine_tune}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1040, 12]
+    rotation: 0
+    state: enabled
+- name: volume
+  id: variable_qtgui_range
+  parameters: {comment: '', gui_hint: '1,1,1,1', label: '"Volume"', min_len: '200', orient: QtCore.Qt.Horizontal, rangeType: float, start: '0', step: '0.1', stop: '20', value: '2', widget: counter_slider}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [520, 12]
+    rotation: 0
+    state: enabled
+- name: agc
+  id: epy_block
+  parameters: {affinity: '', alias: '', comment: '', maxoutbuf: '0', minoutbuf: '0', _source_code: "\"\"\"\nChannel AGC (complex in -> complex out)\n\nPeak-tracking AGC that works in dB, so attack/decay are real time constants\nregardless of signal level (unlike agc/agc2, whose gain moves linearly).\nThe gain is updated once per 1 ms chunk from that chunk's peak and ramped\nacross the chunk, so loud transients are caught before they are output.\n\ndecay_s  : seconds for the gain to recover after a loud peak. <= 0 turns\n           the AGC off and applies manual_gain_db instead.\nmanual_gain_db : fixed gain used when the AGC is off.\nreference : target output peak magnitude.\n\"\"\"\nimport numpy as np\nfrom gnuradio import gr\n\n\nclass blk(gr.sync_block):\n    def __init__(self, samp_rate=100e3, decay_s=0.5, manual_gain_db=0.0,\n                 reference=0.3, max_gain_db=90.0):\n        gr.sync_block.__init__(self, name='Channel AGC',\n                               in_sig=[np.complex64],\
+      \ out_sig=[np.complex64])\n        self.samp_rate = samp_rate\n        self.decay_s = decay_s\n        self.manual_gain_db = manual_gain_db\n        self.reference = reference\n        self.max_gain_db = max_gain_db\n        self._chunk = max(1, int(samp_rate * 1e-3))\n        self._g_db = 0.0          # current AGC gain (dB)\n\n    def work(self, input_items, output_items):\n        x = input_items[0]\n        out = output_items[0]\n        n = len(x)\n\n        if self.decay_s <= 0:\n            out[:] = x * np.float32(10 ** (self.manual_gain_db / 20.0))\n            self._g_db = self.manual_gain_db   # start from here if AGC is re-enabled\n            return n\n\n        C = self._chunk\n        m = -(-n // C)                          # number of chunks (last may be short)\n        pad = np.zeros(m * C, dtype=np.float32)\n        pad[:n] = np.abs(x)\n        peaks = pad.reshape(m, C).max(axis=1)\n        peaks_db = 20 * np.log10(np.maximum(peaks, 1e-9))\n        target_db = np.minimum(20\
+      \ * np.log10(self.reference) - peaks_db,\n                               self.max_gain_db)\n\n        # decay: dB/chunk the gain may rise; attack is instant (look-ahead of 1 chunk)\n        k = 1.0 - np.exp(-(C / self.samp_rate) / self.decay_s)\n        g = self._g_db\n        ends = np.empty(m)\n        for i in range(m):\n            t = target_db[i]\n            g = t if t < g else g + (t - g) * k\n            ends[i] = g\n\n        # ramp linearly (in dB) from the previous chunk's gain to this one's\n        knots_x = np.arange(m + 1) * C\n        knots_y = np.concatenate(([self._g_db], ends))\n        g_samp = np.interp(np.arange(n), knots_x, knots_y)\n        # never let the ramp exceed the gain that this chunk's peak allows\n        g_samp = np.minimum(g_samp, np.repeat(target_db, C)[:n])\n        out[:] = x * (10 ** (g_samp / 20.0)).astype(np.float32)\n        self._g_db = g\n        return n\n", samp_rate: samp_rate, decay_s: agc_decay, manual_gain_db: rf_gain, reference: '0.3',
+    max_gain_db: '90.0'}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [432, 560]
+    rotation: 0
+    state: enabled
+    _io_cache: ('Channel AGC', 'blk', [('samp_rate', '100000.0'), ('decay_s', '0.5'), ('manual_gain_db', '0.0'), ('reference', '0.3'), ('max_gain_db', '90.0')], [('0', 'complex', 1)], [('0', 'complex', 1)], '', ['decay_s', 'manual_gain_db', 'max_gain_db', 'reference', 'samp_rate'])
+- name: am_mag
+  id: blocks_complex_to_mag
+  parameters: {affinity: '', alias: '', comment: '', maxoutbuf: '0', minoutbuf: '0', vlen: '1'}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [472, 480.0]
+    rotation: 0
+    state: enabled
+- name: am_sel
+  id: blocks_multiply_const_xx
+  parameters: {affinity: '', alias: '', comment: '', maxoutbuf: '0', minoutbuf: '0', const: 1.0 if mode == 0 else 0.0, type: float, vlen: '1'}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [880, 480]
+    rotation: 0
+    state: enabled
+- name: audio_lpf
+  id: low_pass_filter
+  parameters: {affinity: '', alias: '', beta: '6.76', comment: '', cutoff_freq: bw, decim: '1', gain: '1', interp: '1', maxoutbuf: '0', minoutbuf: '0', samp_rate: samp_rate, type: fir_filter_fff, width: '500', win: window.WIN_HAMMING}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [848, 420.0]
+    rotation: 0
+    state: enabled
+- name: audio_out
+  id: audio_sink
+  parameters: {affinity: '', alias: '', comment: '', device_name: '''''', num_inputs: '1', ok_to_block: 'True', samp_rate: '48000'}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1424, 472.0]
+    rotation: 0
+    state: enabled
+- name: dc_block
+  id: dc_blocker_xx
+  parameters: {affinity: '', alias: '', comment: '', length: '1024', long_form: 'True', maxoutbuf: '0', minoutbuf: '0', type: ff}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [656, 464.0]
+    rotation: 0
+    state: enabled
+- name: dc_block_iq
+  id: dc_blocker_xx
+  parameters: {affinity: '', alias: '', comment: '', length: '1024', long_form: 'True', maxoutbuf: '0', minoutbuf: '0', type: cc}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [232, 272.0]
+    rotation: 0
+    state: enabled
+- name: demod_sum
+  id: blocks_add_xx
+  parameters: {affinity: '', alias: '', comment: '', maxoutbuf: '0', minoutbuf: '0', num_inputs: '2', type: float, vlen: '1'}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1048, 520]
+    rotation: 0
+    state: enabled
+- name: freq_sink
+  id: qtgui_freq_sink_x
+  parameters: {affinity: '', alias: '', alpha1: '1.0', alpha10: '1.0', alpha2: '1.0', alpha3: '1.0', alpha4: '1.0', alpha5: '1.0', alpha6: '1.0', alpha7: '1.0', alpha8: '1.0', alpha9: '1.0', autoscale: 'False', average: '0.2', axislabels: 'True', bw: samp_rate, color1: '"blue"', color10: '"dark blue"', color2: '"red"', color3: '"green"', color4: '"black"', color5: '"cyan"', color6: '"magenta"', color7: '"yellow"', color8: '"dark red"', color9: '"dark green"', comment: '', ctrlpanel: 'False', fc: hw_freq, fftsize: '2048', freqhalf: 'True', grid: 'False', gui_hint: '4,0,1,1', label: Relative Gain, label1: '', label10: '''''', label2: '''''', label3: '''''', label4: '''''', label5: '''''', label6: '''''', label7: '''''', label8: '''''', label9: '''''', legend: 'True', maxoutbuf: '0', minoutbuf: '0', name: '"Spectrum"', nconnections: '1', norm_window: 'False', showports: 'False', tr_chan: '0', tr_level: '0.0', tr_mode: qtgui.TRIG_MODE_FREE, tr_tag: '""', type: complex, units: dB, update_time: '0.10',
+    width1: '1', width10: '1', width2: '1', width3: '1', width4: '1', width5: '1', width6: '1', width7: '1', width8: '1', width9: '1', wintype: window.WIN_BLACKMAN_hARRIS, ymax: '0', ymin: '-120'}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [480, 192.0]
+    rotation: 0
+    state: enabled
+- name: freq_sink_0
+  id: qtgui_freq_sink_x
+  parameters: {affinity: '', alias: '', alpha1: '1.0', alpha10: '1.0', alpha2: '1.0', alpha3: '1.0', alpha4: '1.0', alpha5: '1.0', alpha6: '1.0', alpha7: '1.0', alpha8: '1.0', alpha9: '1.0', autoscale: 'False', average: '0.2', axislabels: 'True', bw: samp_rate, color1: '"blue"', color10: '"dark blue"', color2: '"red"', color3: '"green"', color4: '"black"', color5: '"cyan"', color6: '"magenta"', color7: '"yellow"', color8: '"dark red"', color9: '"dark green"', comment: '', ctrlpanel: 'False', fc: center_freq, fftsize: '8192', freqhalf: 'True', grid: 'False', gui_hint: '5,0,1,2', label: Relative Gain, label1: '', label10: '''''', label2: '''''', label3: '''''', label4: '''''', label5: '''''', label6: '''''', label7: '''''', label8: '''''', label9: '''''', legend: 'True', maxoutbuf: '0', minoutbuf: '0', name: '"Spectrum"', nconnections: '1', norm_window: 'False', showports: 'False', tr_chan: '0', tr_level: '0.0', tr_mode: qtgui.TRIG_MODE_FREE, tr_tag: '""', type: float, units: dB, update_time: '0.10',
+    width1: '1', width10: '1', width2: '1', width3: '1', width4: '1', width5: '1', width6: '1', width7: '1', width8: '1', width9: '1', wintype: window.WIN_BLACKMAN_hARRIS, ymax: '0', ymin: '-120'}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1048, 576.0]
+    rotation: 0
+    state: enabled
+- name: resamp
+  id: rational_resampler_xxx
+  parameters: {affinity: '', alias: '', comment: '', decim: '25', fbw: '0', interp: '12', maxoutbuf: '0', minoutbuf: '0', taps: '[]', type: fff}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1048, 448.0]
+    rotation: 0
+    state: enabled
+- name: ssb_real
+  id: blocks_complex_to_real
+  parameters: {affinity: '', alias: '', comment: '', maxoutbuf: '0', minoutbuf: '0', vlen: '1'}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [656, 592]
+    rotation: 0
+    state: enabled
+- name: ssb_sel
+  id: blocks_multiply_const_xx
+  parameters: {affinity: '', alias: '', comment: '', maxoutbuf: '0', minoutbuf: '0', const: 0.0 if mode == 0 else 1.0, type: float, vlen: '1'}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [880, 592]
+    rotation: 0
+    state: enabled
+- name: stm32_sdr
+  id: epy_block
+  parameters: {_source_code: "\"\"\"\nSTM32 SDR Source\n\nReads the board's I/Q stream (interleaved little-endian int16 I,Q,I,Q... at 100 kS/s)\nfrom the USB CDC port and tunes the board by sending \"F<hz>\\\\n\" whenever freq changes.\n\nfreq = RF center frequency in Hz (0.5 MHz .. 30 MHz).\n\"\"\"\nimport numpy as np\nimport serial\nfrom gnuradio import gr\n\n\nclass blk(gr.sync_block):\n    def __init__(self, port='/dev/ttyACM0', freq=10e6):\n        gr.sync_block.__init__(self, name='STM32 SDR Source',\n                               in_sig=None, out_sig=[np.complex64])\n        # pyserial puts the tty in raw mode (no echo, no CR/LF translation)\n        self._ser = serial.Serial(port, 115200, timeout=0.05)   # baud is ignored by USB CDC\n        self._ser.reset_input_buffer()\n        self._leftover = b''\n        self.port = port\n        self._freq = None\n        self.freq = freq\n\n    @property\n    def freq(self):\n        return self._freq\n\n    @freq.setter\n    def freq(self,\
+      \ f):\n        self._freq = f\n        self._ser.write(b'F%d\\n' % int(round(f)))\n        self._ser.flush()\n\n    def work(self, input_items, output_items):\n        out = output_items[0]\n        want = len(out) * 4 - len(self._leftover)\n        n = min(want, max(self._ser.in_waiting, 1024))\n        data = self._leftover + self._ser.read(n)\n        nsamp = len(data) // 4\n        self._leftover = data[nsamp * 4:]\n        if nsamp == 0:\n            return 0\n        s = np.frombuffer(data[:nsamp * 4], dtype='<i2').astype(np.float32) * (1.0 / 32768)\n        # The board's I/Q are swapped (spectrum was mirrored about the LO),\n        # so conjugate: Q -> -Q puts every signal at its true frequency.\n        out[:nsamp] = s[0::2] - 1j * s[1::2]\n        return nsamp\n\n    def stop(self):\n        self._ser.close()\n        return True\n", affinity: '', alias: '', comment: '', freq: center_freq, maxoutbuf: '0', minoutbuf: '0', port: '''/dev/ttyACM0'''}
+  states:
+    _io_cache: ('STM32 SDR Source', 'blk', [('port', "'/dev/ttyACM0'"), ('freq', '10000000.0')], [], [('0', 'complex', 1)], '', ['freq', 'port'])
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [8, 288.0]
+    rotation: 0
+    state: enabled
+- name: vol
+  id: blocks_multiply_const_xx
+  parameters: {affinity: '', alias: '', comment: '', const: volume, maxoutbuf: '0', minoutbuf: '0', type: float, vlen: '1'}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [1232, 472.0]
+    rotation: 0
+    state: enabled
+- name: waterfall
+  id: qtgui_waterfall_sink_x
+  parameters: {affinity: '', alias: '', alpha1: '1.0', alpha10: '1.0', alpha2: '1.0', alpha3: '1.0', alpha4: '1.0', alpha5: '1.0', alpha6: '1.0', alpha7: '1.0', alpha8: '1.0', alpha9: '1.0', axislabels: 'True', bw: samp_rate, color1: '0', color10: '0', color2: '0', color3: '0', color4: '0', color5: '0', color6: '0', color7: '0', color8: '0', color9: '0', comment: '', fc: hw_freq, fftsize: '2048', freqhalf: 'True', grid: 'False', gui_hint: '4,1,1,1', int_max: '-20', int_min: '-120', label1: '', label10: '', label2: '', label3: '', label4: '', label5: '', label6: '', label7: '', label8: '', label9: '', legend: 'True', maxoutbuf: '0', minoutbuf: '0', name: '"Waterfall"', nconnections: '1', showports: 'False', type: complex, update_time: '0.10', wintype: window.WIN_BLACKMAN_hARRIS}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [480, 304.0]
+    rotation: 0
+    state: enabled
+- name: xlate
+  id: freq_xlating_fir_filter_xxx
+  parameters: {affinity: '', alias: '', center_freq: if_offset + fine_tune, comment: '', decim: '1', maxoutbuf: '0', minoutbuf: '0', samp_rate: samp_rate, taps: 'firdes.low_pass(1, samp_rate, bw, max(bw * 0.2, 300)) if mode == 0 else firdes.complex_band_pass(1, samp_rate, 300 if mode == 1 else -bw, bw if mode == 1 else -300, 300)', type: ccc}
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [232, 448.0]
+    rotation: 0
+    state: enabled
+connections:
+- [agc, '0', am_mag, '0']
+- [agc, '0', ssb_real, '0']
+- [am_mag, '0', dc_block, '0']
+- [am_sel, '0', demod_sum, '0']
+- [audio_lpf, '0', freq_sink_0, '0']
+- [audio_lpf, '0', resamp, '0']
+- [dc_block, '0', am_sel, '0']
+- [dc_block_iq, '0', freq_sink, '0']
+- [dc_block_iq, '0', waterfall, '0']
+- [demod_sum, '0', audio_lpf, '0']
+- [resamp, '0', vol, '0']
+- [ssb_real, '0', ssb_sel, '0']
+- [ssb_sel, '0', demod_sum, '1']
+- [stm32_sdr, '0', dc_block_iq, '0']
+- [stm32_sdr, '0', xlate, '0']
+- [vol, '0', audio_out, '0']
+- [xlate, '0', agc, '0']
+metadata: {file_format: 1, grc_version: 3.10.9.2}

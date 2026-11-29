@@ -2969,7 +2969,7 @@
 				)
 			)
 		)
-		(property "Footprint" "Connector_Audio:Jack_3.5mm_CUI_SJ-3524-SMT_Horizontal"
+		(property "Footprint" "lib:audio_jack_switch"
 			(at 218.44 97.79 0)
 			(hide yes)
 			(show_name no)

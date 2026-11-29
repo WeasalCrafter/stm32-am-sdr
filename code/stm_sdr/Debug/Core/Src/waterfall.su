@@ -1,0 +1,7 @@
+../Core/Src/waterfall.c:53:6:Waterfall_Init	24	static
+../Core/Src/waterfall.c:60:6:Waterfall_PushSamples	24	static
+../Core/Src/waterfall.c:73:13:fft	96	static
+../Core/Src/waterfall.c:102:13:processBlock	32	static
+../Core/Src/waterfall.c:116:13:addRow	560	static
+../Core/Src/waterfall.c:148:13:draw	32	static
+../Core/Src/waterfall.c:165:6:Waterfall_Task	8	static

@@ -1,0 +1,12 @@
+../Core/Src/st7735.c:20:13:writeCmd	16	static
+../Core/Src/st7735.c:27:13:writeData	16	static
+../Core/Src/st7735.c:34:13:cmd	16	static
+../Core/Src/st7735.c:40:6:ST7735_Init	104	static
+../Core/Src/st7735.c:72:13:setWindow	32	static
+../Core/Src/st7735.c:82:6:ST7735_FillRect	32	static
+../Core/Src/st7735.c:98:6:ST7735_StartWrite	24	static
+../Core/Src/st7735.c:104:6:ST7735_Write	16	static
+../Core/Src/st7735.c:108:6:ST7735_EndWrite	8	static
+../Core/Src/st7735.c:112:6:ST7735_FillScreen	24	static
+../Core/Src/st7735.c:145:13:drawChar	48	static
+../Core/Src/st7735.c:169:6:ST7735_DrawString	40	static
