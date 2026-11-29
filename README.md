@@ -10,7 +10,7 @@ The idea of the project is to make an SDR that can demodulate RF from 0.5MHz to 
 
 See renders from KiCad below.
 
-<img src="img/rev1-render.png" max-width=400>
+<img src="img/rev1-render.png" max-width="400px">
 
 <img src="img/rev1-layers.png" max-width=400>
 
