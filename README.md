@@ -10,15 +10,15 @@ The idea of the project is to make an SDR that can demodulate RF from 0.5MHz to 
 
 See renders from KiCad below.
 
-<img src="img/rev1-render.png">
+<img src="img/rev1-render.png" max-width=400>
 
-<img src="img/rev1-layers.png">
+<img src="img/rev1-layers.png" max-width=400>
 
 The case was 3D printed using a Bambu P1S. It features an SMA antenna connector, a TFT screen, an embedded speaker, a headphone jack, USB-C port, and a volume knob. It was designed in OnShape, see it below:
 
-<img src="img/case-top.png">
+<img src="img/case-top.png" max-width=400>
 
-<img src="img/case-iso.png">
+<img src="img/case-iso.png" max-width=400>
 
 The case has a nice handheld form factor of 125mm x 63mm (4.92" x 2.48") and has three user inputs.
 
