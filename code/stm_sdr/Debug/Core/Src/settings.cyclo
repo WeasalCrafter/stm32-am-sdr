@@ -1,0 +1,3 @@
+../Core/Src/settings.c:21:17:slot	1
+../Core/Src/settings.c:25:5:Settings_LoadFreq	5
+../Core/Src/settings.c:38:6:Settings_SaveFreq	7

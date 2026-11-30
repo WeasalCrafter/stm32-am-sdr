@@ -1,15 +1,39 @@
 #include "waterfall.h"
 #include "st7735.h"
+#include "audio.h"                       // IF_OFFSET
 #include "main.h"
 #include <math.h>
 
+#define FS          100000               // complex I/Q sample rate, Hz
 #define FFT_N       128                  // 100 kS/s / 128 = 781 Hz per bin
 #define ROW_MS      50                   // one new row every 50 ms (20 rows/s)
 #define RANGE_DB    30.0f                // dB span from noise floor to full colour
 #define NLEVELS     16                   // 4-bit colour index
 
+// ---- dBm calibration ----
+// FFT dB of a full-scale complex tone (amplitude 1 after normalising, Hann
+// window: |X| = N * 0.5 = 64 -> 36.1 dB). Subtracting it gives dBFS.
+#define DBFS_REF      36.1f
+// Full scale on the ADC = 1.65 V peak sine = +14.3 dBm referenced to 50 ohms.
+#define DBM_AT_FS     14.3f
+// Gain from the antenna input to the ADC (mixer + op-amps). Unknown until
+// calibrated: feed a known-level signal (e.g. -60 dBm from a signal
+// generator), read the scale, and set this to (reading - actual).
+// With 0 the scale shows dBm at the ADC input, not at the antenna.
+#define FRONTEND_GAIN_DB 0.0f
+#define DB_TO_DBM(d)  ((d) - DBFS_REF + DBM_AT_FS - FRONTEND_GAIN_DB)
+
+// ---- Scale geometry ----
+#define LVL_PX      6                    // colour bar: 16 levels x 6 px = 96 px
+#define BAR_X       25
+#define BAR_W       5
+#define BAR_BOT     (WF_Y + WF_ROWS - 2) // bottom of the bar (exclusive)
+#define BAR_TOP     (BAR_BOT - NLEVELS * LVL_PX)
+#define AXIS_Y      (WF_Y + WF_ROWS + 1) // tick marks under the waterfall
+#define AXIS_TXT_Y  (AXIS_Y + 4)         // bottom-row labels
+
 // Waterfall history, 4 bits per bin: 64 bytes x 100 rows = 6.4 KB.
-// Stored at FFT resolution (128 wide) and stretched to 160 px when drawn.
+// Stored at FFT resolution, drawn 1:1 (WF_W == FFT_N).
 static uint8_t wf[WF_ROWS][FFT_N / 2];
 static uint8_t wfHead = 0;               // index of the newest row
 
@@ -50,10 +74,80 @@ static const float hann[FFT_N] = {
   0.029685f, 0.021868f, 0.015220f, 0.009759f, 0.005497f, 0.002446f, 0.000612f, 0.000000f
 };
 
+// Signed integer to text, with optional leading '+' and suffix. Returns length.
+static int fmtInt(char *buf, int32_t v, int plus, const char *suffix) {
+  char tmp[12]; int n = 0, len = 0;
+  uint32_t u = v < 0 ? (uint32_t)(-v) : (uint32_t)v;
+  do { tmp[n++] = '0' + u % 10; u /= 10; } while (u);
+  if (v < 0) buf[len++] = '-';
+  else if (plus && v > 0) buf[len++] = '+';
+  while (n) buf[len++] = tmp[--n];
+  while (*suffix) buf[len++] = *suffix++;
+  buf[len] = 0;
+  return len;
+}
+
+// Pixel x of a frequency offset (Hz) from the LO, i.e. from the waterfall centre
+static int xOfHz(int32_t hz) {
+  return WF_X + WF_W / 2 + hz * WF_W / FS;
+}
+
+// Solid triangle, ARROW_H rows tall: 1 px wide at the tip, 2*ARROW_H-1 at the base.
+// dir = +1 points down (base above the tip), -1 points up (base below the tip).
+#define ARROW_H   5
+#define ARROW_GAP 1
+static void drawArrow(int x, int tipY, int dir) {
+  for (int i = 0; i < ARROW_H; i++)
+    ST7735_FillRect(x - i, tipY - dir * i, 2 * i + 1, 1, ST7735_YELLOW);
+}
+
+// Static parts: colour bar, bottom axis ticks and labels, tuned-station marker.
+static void drawFrame(void) {
+  // Colour bar, strongest at the top, with a gray outline so black shows
+  for (int k = 0; k < NLEVELS; k++)
+    ST7735_FillRect(BAR_X, BAR_BOT - (k + 1) * LVL_PX, BAR_W, LVL_PX, palette[k]);
+  ST7735_FillRect(BAR_X - 1, BAR_TOP - 1, BAR_W + 2, 1, ST7735_GRAY);
+  ST7735_FillRect(BAR_X - 1, BAR_BOT,     BAR_W + 2, 1, ST7735_GRAY);
+  ST7735_FillRect(BAR_X - 1, BAR_TOP,     1, BAR_BOT - BAR_TOP, ST7735_GRAY);
+  ST7735_FillRect(BAR_X + BAR_W, BAR_TOP, 1, BAR_BOT - BAR_TOP, ST7735_GRAY);
+  ST7735_DrawString(0, AXIS_TXT_Y, "dBm", ST7735_GRAY, ST7735_BLACK, 1);
+
+  // Bottom axis: offsets from the tuned frequency, which sits IF_OFFSET
+  // right of the LO (centre). Left edge = -(FS/2 + IF_OFFSET), right = FS/2 - IF_OFFSET.
+  int tuneX = xOfHz(IF_OFFSET);
+  ST7735_FillRect(WF_X, AXIS_Y, WF_W, 1, ST7735_GRAY);
+  ST7735_FillRect(WF_X,            AXIS_Y, 1, 3, ST7735_GRAY);
+  ST7735_FillRect(WF_X + WF_W - 1, AXIS_Y, 1, 3, ST7735_GRAY);
+  // Tuned-station markers: arrows pointing at the waterfall from above and below
+  // ARROW_GAP blank rows between each tip and the waterfall so the tips don't
+  // look like they touch it. Both arrows sit in empty columns (no text at x = tuneX +/- 4).
+  drawArrow(tuneX, WF_Y - 1 - ARROW_GAP, +1);           // above, points down
+  drawArrow(tuneX, WF_Y + WF_ROWS + ARROW_GAP, -1);     // below, points up
+
+  char buf[16];
+  fmtInt(buf, -(FS / 2 + IF_OFFSET), 1, "Hz");
+  ST7735_DrawString(WF_X, AXIS_TXT_Y, buf, ST7735_GRAY, ST7735_BLACK, 1);
+  int n = fmtInt(buf, FS / 2 - IF_OFFSET, 1, "Hz");
+  ST7735_DrawString(WF_X + WF_W - n * 6, AXIS_TXT_Y, buf, ST7735_GRAY, ST7735_BLACK, 1);
+}
+
+// dBm labels beside the bar: 0, 10, 20, 30 dB above the colour base.
+// The base follows the noise floor, so this redraws when it moves.
+static void drawScaleLabels(int32_t baseDbm) {
+  ST7735_FillRect(0, BAR_TOP - 4, BAR_X - 1, BAR_BOT - BAR_TOP + 8, ST7735_BLACK);
+  for (int d = 0; d <= 30; d += 10) {
+    char buf[8];
+    int n = fmtInt(buf, baseDbm + d, 0, "");
+    int y = BAR_BOT - d * LVL_PX * (NLEVELS - 1) / (int)RANGE_DB - 4;   // centre text on the level edge
+    ST7735_DrawString(BAR_X - 2 - n * 6, y, buf, ST7735_WHITE, ST7735_BLACK, 1);
+  }
+}
+
 void Waterfall_Init(void) {
   for (int r = 0; r < WF_ROWS; r++)
     for (int c = 0; c < FFT_N / 2; c++) wf[r][c] = 0;
-  ST7735_FillRect(0, WF_Y, ST7735_WIDTH, WF_ROWS, ST7735_BLACK);
+  ST7735_FillRect(0, WF_Y, ST7735_WIDTH, ST7735_HEIGHT - WF_Y, ST7735_BLACK);
+  drawFrame();
   lastRow = HAL_GetTick();
 }
 
@@ -136,6 +230,16 @@ static void addRow(void) {
   wfHead = (wfHead + 1) % WF_ROWS;
   uint8_t *row = wf[wfHead];
   float base = noiseFloor + 2.0f;               // just above the floor stays black
+
+  // Keep the dBm labels in step with the moving base; redraw only on a
+  // >= 2 dB change so they don't flicker every row.
+  static int32_t shownBase = 0x7FFFFFFF;
+  int32_t baseDbm = (int32_t)lroundf(DB_TO_DBM(base));
+  if (baseDbm - shownBase >= 2 || shownBase - baseDbm >= 2) {
+    shownBase = baseDbm;
+    drawScaleLabels(baseDbm);
+  }
+
   for (int c = 0; c < FFT_N; c++) {
     int lvl = (int)((db[c] - base) * (NLEVELS - 1) / RANGE_DB);
     if (lvl < 0) lvl = 0;
@@ -146,12 +250,12 @@ static void addRow(void) {
 }
 
 static void draw(void) {
-  static uint8_t line[2 * ST7735_WIDTH];
-  ST7735_StartWrite(0, WF_Y, ST7735_WIDTH, WF_ROWS);
+  static uint8_t line[2 * WF_W];
+  ST7735_StartWrite(WF_X, WF_Y, WF_W, WF_ROWS);
   for (int r = 0; r < WF_ROWS; r++) {
     const uint8_t *row = wf[(wfHead + WF_ROWS - r) % WF_ROWS];   // newest at top
-    for (int x = 0; x < ST7735_WIDTH; x++) {
-      int c = x * FFT_N / ST7735_WIDTH;
+    for (int x = 0; x < WF_W; x++) {
+      int c = x * FFT_N / WF_W;
       uint8_t lvl = (c & 1) ? (row[c / 2] >> 4) : (row[c / 2] & 0x0F);
       uint16_t col = palette[lvl];
       line[2 * x]     = col >> 8;

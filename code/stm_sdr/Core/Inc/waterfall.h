@@ -6,6 +6,8 @@
 
 #define WF_Y     14      // top of the waterfall on screen
 #define WF_ROWS  100     // height in pixels (newest row at the top)
+#define WF_X     32      // left edge: the dBm scale sits in x = 0..31
+#define WF_W     128     // width in pixels, one pixel per FFT bin
 
 void Waterfall_Init(void);
 // Call from the ADC DMA callback with a block of raw dual-ADC words

@@ -34,6 +34,7 @@
 #include "st7735.h"
 #include "waterfall.h"
 #include "audio.h"
+#include "settings.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -116,9 +117,9 @@ void setFreq(int32_t f) {
   si5351_SetupOutput(0, SI5351_PLL_A, SI5351_DRIVE_STRENGTH_4MA, &out_conf, 0);
 }
 
-// ---- Display: frequency + mode on top, waterfall below, bandwidth under it ----
+// ---- Display: frequency (left) + mode (right) on top; dBm scale + waterfall
+// in the middle; frequency-offset axis at the bottom (see waterfall.c) ----
 #define FREQ_Y   3
-#define BW_Y     (WF_Y + WF_ROWS + 4)
 
 static void displayMode(void) {
   // Right-aligned, padded to 3 chars so "AM" fully overwrites "USB"
@@ -131,13 +132,7 @@ static void displayMode(void) {
 static void displayInit(void) {
   ST7735_Init();
   ST7735_FillScreen(ST7735_BLACK);
-  Waterfall_Init();
-  // The waterfall is centred on the LO; the station you hear is IF_OFFSET to
-  // the right of centre. Mark it with a small tick above the waterfall.
-  ST7735_FillRect(ST7735_WIDTH / 2 + IF_OFFSET * ST7735_WIDTH / 100000, WF_Y - 3, 1, 3, ST7735_YELLOW);
-  // I/Q is sampled at 100 kS/s complex, so the waterfall spans 100 kHz
-  ST7735_DrawString((ST7735_WIDTH - 21 * 6) / 2, BW_Y, "<----- 100 kHz ----->",
-                    ST7735_GRAY, ST7735_BLACK, 1);
+  Waterfall_Init();   // waterfall, dBm scale, frequency axis and tuned-station marker
   displayMode();
 }
 
@@ -247,6 +242,9 @@ int main(void)
   HAL_GPIO_WritePin(TFT_LITE_GPIO_Port, TFT_LITE_Pin, GPIO_PIN_SET);
   displayInit();
   si5351_Init(0);   // crystal correction, in ppb; start at 0, calibrate later
+  // Come back on the last frequency used (saved in flash); first boot keeps the default
+  int32_t saved;
+  if (Settings_LoadFreq(&saved) && saved >= FREQ_MIN && saved <= FREQ_MAX) freq = saved;
   tune(freq);       // LO, filter bank (GPIO init leaves both select pins low) and display
   si5351_EnableOutputs(1 << 0);   // CLK0 only -> CLK_LO -> flip-flops
 
@@ -275,13 +273,27 @@ int main(void)
 	    }
 	  }
 
+	  // Save the frequency once it has stayed put for 2 s, so spinning the knob
+	  // doesn't write flash on every click. Covers encoder and USB tuning alike.
+	  static int32_t pendingFreq = 0;
+	  static uint32_t changedAt = 0;
+	  if (freq != pendingFreq) {
+	    pendingFreq = freq;
+	    changedAt = HAL_GetTick();
+	  } else if (HAL_GetTick() - changedAt >= 2000) {
+	    Settings_SaveFreq(freq);      // returns at once if already saved
+	    changedAt = HAL_GetTick();    // next check in 2 s, not every pass
+	  }
+
 	  static uint16_t last = 0;
 	  uint16_t cnt = __HAL_TIM_GET_COUNTER(&htim3);
 	  int16_t delta = (int16_t)(cnt - last);   // the cast makes counter wraparound work
-	  // TIM3 is in TI1 encoder mode: 2 counts per EC11 detent
-	  if (delta >= 2 || delta <= -2) {
-		int16_t clicks = delta / 2;
-		last += clicks * 2;                     // keeps any partial click for next time
+	  // TIM3 is in TI12 encoder mode: 4 counts per EC11 detent. TI12 decodes the
+	  // full quadrature sequence, so contact bounce only wiggles the count back and
+	  // forth and always settles on the true position (TI1 mode could run away).
+	  if (delta >= 4 || delta <= -4) {
+		int16_t clicks = delta / 4;
+		last += clicks * 4;                     // keeps any partial click for next time
 		int32_t step = (HAL_GPIO_ReadPin(EC11_SW_GPIO_Port, EC11_SW_Pin) == GPIO_PIN_RESET)
 		               ? 10000      			// pressed (low): fine, 10 kHz per click
 		               : 100000;    			// released: coarse, 100 kHz per click
