@@ -241,7 +241,11 @@ int main(void)
   // "GPIO output level = High" on PA8 in CubeMX makes this line redundant.
   HAL_GPIO_WritePin(TFT_LITE_GPIO_Port, TFT_LITE_Pin, GPIO_PIN_SET);
   displayInit();
-  si5351_Init(0);   // crystal correction, in ppb; start at 0, calibrate later
+  // Crystal correction in units of 0.01 ppm (si5351_Calc does Fclk -= Fclk/1e8 * correction).
+  // Measured 2026-12-01 against WWV 2.5/5/10 MHz: the 27 MHz crystal runs -14.95 ppm low
+  // (about 26.999596 MHz), so correction = -14.95 ppm / 0.01 ppm = -1495. Without it every
+  // tuned frequency is 14.95 ppm low (signals appear 150 Hz high at 10 MHz).
+  si5351_Init(-1495);
   // Come back on the last frequency used (saved in flash); first boot keeps the default
   int32_t saved;
   if (Settings_LoadFreq(&saved) && saved >= FREQ_MIN && saved <= FREQ_MAX) freq = saved;

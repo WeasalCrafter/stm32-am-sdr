@@ -4,7 +4,11 @@ STM32 SDR Source
 Reads the board's I/Q stream (interleaved little-endian int16 I,Q,I,Q... at 100 kS/s)
 from the USB CDC port and tunes the board by sending "F<hz>\\n" whenever freq changes.
 
-freq = RF center frequency in Hz (0.5 MHz .. 30 MHz).
+freq = LISTEN frequency in Hz (0.5 MHz .. 30 MHz), NOT the stream center.
+The board puts its LO IF_OFFSET (7 kHz) below freq, so the output I/Q stream is
+centered at freq - 7 kHz and the wanted signal sits at +7 kHz. Downstream blocks
+must shift by +if_offset (the flowgraph xlate does this). The board also
+accepts L<hz> (newline-terminated) to set the stream center directly (= F<hz + 7000>).
 """
 import numpy as np
 import serial

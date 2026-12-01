@@ -22,6 +22,7 @@
 #include "usbd_cdc_if.h"
 
 /* USER CODE BEGIN INCLUDE */
+#include "audio.h"                           // IF_OFFSET
 
 /* USER CODE END INCLUDE */
 
@@ -94,12 +95,26 @@ uint8_t UserRxBufferFS[APP_RX_DATA_SIZE];
 uint8_t UserTxBufferFS[APP_TX_DATA_SIZE];
 
 /* USER CODE BEGIN PRIVATE_VARIABLES */
-// Host -> board tuning commands, ASCII, one per line:  "F<hz>\n"  e.g. "F7200000\n"
-// Parsed here (USB interrupt) and handed to the main loop, which does the I2C work.
+// Host -> board tuning commands, ASCII, one per line (CR or LF ends a command):
+//
+//   "F<hz>\n"  Listen frequency, e.g. "F7200000\n". This is what the on-board
+//              demodulator plays and the screen shows. The LO is put IF_OFFSET
+//              (7 kHz) BELOW it, so the USB I/Q stream is centered at
+//              <hz> - IF_OFFSET and the wanted signal sits at +IF_OFFSET.
+//              Used by the GNU Radio flowgraph.
+//
+//   "L<hz>\n"  LO / I/Q stream center frequency, e.g. "L7200000\n". The stream
+//              is centered exactly at <hz>, as generic SDR software expects.
+//              The board then listens (audio + screen) at <hz> + IF_OFFSET.
+//              Same as sending F<hz + IF_OFFSET>.
+//
+// The listen frequency is clamped to 0.5..30 MHz in main.c, so L accepts
+// 493000..29993000. Parsed here (USB interrupt) and handed to the main loop,
+// which does the I2C work.
 extern volatile int32_t hostFreqRequest;     // defined in main.c, 0 = no request pending
 static int32_t cmdValue = 0;
 static uint8_t cmdDigits = 0;
-static uint8_t cmdActive = 0;                // saw an 'F', collecting digits
+static uint8_t cmdActive = 0;                // 0 = idle, 'F' or 'L' = collecting digits
 
 /* USER CODE END PRIVATE_VARIABLES */
 
@@ -270,12 +285,15 @@ static int8_t CDC_Receive_FS(uint8_t* Buf, uint32_t *Len)
   for (uint32_t i = 0; i < *Len; i++) {
     uint8_t c = Buf[i];
     if (c == 'F' || c == 'f') {
-      cmdActive = 1; cmdValue = 0; cmdDigits = 0;
+      cmdActive = 'F'; cmdValue = 0; cmdDigits = 0;
+    } else if (c == 'L' || c == 'l') {
+      cmdActive = 'L'; cmdValue = 0; cmdDigits = 0;
     } else if (cmdActive && c >= '0' && c <= '9') {
       if (cmdDigits < 9) { cmdValue = cmdValue * 10 + (c - '0'); cmdDigits++; }
       else cmdActive = 0;                    // too long, throw the command away
     } else if (c == '\n' || c == '\r') {
-      if (cmdActive && cmdDigits > 0) hostFreqRequest = cmdValue;
+      if (cmdActive && cmdDigits > 0)
+        hostFreqRequest = (cmdActive == 'L') ? cmdValue + IF_OFFSET : cmdValue;
       cmdActive = 0;
     } else {
       cmdActive = 0;                         // anything else cancels a partial command
