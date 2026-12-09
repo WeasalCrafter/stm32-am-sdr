@@ -2,7 +2,7 @@
 
 # STM32-Based SDR Rated for 0.5MHz to 30MHz
 
-This repository contains all KiCad files relating to my STM-32 SDR project.
+This repository contains all KiCad files relating to my STM-32 SDR project. Read more about it and my other projects at [my website](https://loganfick.com/projects/sdr)
 
 The board is 4 layers, and 120mm by 60mm. The current version is v1.0, finished 11/16/2026.
 
